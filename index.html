@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#06040a">
 <title>Merry Christmas</title>
+<meta name="description" content="Tạo thiệp Giáng sinh với cây thông lấp lánh, nhạc hộp và tên người nhận. Mở thiệp, nhập tên và sao chép liên kết để gửi.">
 <link rel="icon" href="data:,">
 <style>
   * { box-sizing: border-box }
@@ -109,19 +110,35 @@
     bottom: max(3.2vh, env(safe-area-inset-bottom));
     display: flex;
     gap: 4px;
-    opacity: 0;
-    transition: opacity .45s;
+    align-items: center;
   }
-  nav.active, nav:hover, nav:has(:focus-visible) { opacity: .85 }
   button, input { font: inherit; color: inherit }
   button { background: transparent; border: none; cursor: pointer; border-radius: 50% }
-  nav button { width: 42px; height: 42px; display: grid; place-items: center }
+  nav button { width: 42px; height: 42px; display: grid; place-items: center; opacity: .68 }
+  nav button:hover, nav button:focus-visible { opacity: 1 }
   nav button:hover, nav button:focus-visible { background: #ffe3f117; color: #ffacd3 }
+  #edit {
+    width: auto;
+    padding: 0 15px;
+    border: 1px solid #ffcade54;
+    background: #281826d9;
+    color: #ffe0ec;
+    border-radius: 24px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    font-size: 14px;
+    font-weight: 600;
+    opacity: 1;
+  }
+  #edit:hover { background: #412338 }
+  #edit svg { width: 16px; height: 16px }
   button:focus-visible, input:focus-visible { outline: 2px solid #ffaacf; outline-offset: 2px }
   svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
   [hidden], #sound[aria-pressed="false"] .waves, #sound[aria-pressed="true"] .mute { display: none }
   dialog {
-    width: min(360px, 88vw);
+    width: min(414px, 94vw);
     background: #170f1b;
     border: 1px solid #f9c3da44;
     border-radius: 20px;
@@ -129,11 +146,22 @@
     color: #fff2fa;
   }
   dialog::backdrop { background: #06020aab; backdrop-filter: blur(6px) }
-  label { font-weight: 600 }
-  input { width: 100%; background: #09050d; border: 1px solid #ffe5f54a; border-radius: 9px; padding: 12px; margin: 16px 0 22px }
+  h2 { margin: 0 24px 18px 0; font-size: 21px; font-weight: 600 }
+  #cancel { position: absolute; top: 14px; right: 12px; width: 40px; height: 40px; font-size: 24px }
+  #cancel:hover { background: #ffe3f117 }
+  label { font-weight: 600; font-size: 14px }
+  input { width: 100%; background: #09050d; border: 1px solid #ffe5f54a; border-radius: 9px; padding: 12px; margin-top: 8px }
+  dialog p { margin: 12px 0 20px; font-size: 14px; line-height: 1.55; color: #dfccda }
+  #feedback:not(:empty) { margin-top: 14px; font-size: 14px; line-height: 1.5; color: #ffcee0 }
   form footer { display: flex; justify-content: flex-end; gap: 8px }
-  form button { border-radius: 10px; padding: 9px 16px }
-  form button[type=submit] { color: #2a1121; background: #ffc8dd; font-weight: 600 }
+  form footer button { border-radius: 10px; padding: 12px 16px; font-size: 14px; font-weight: 600 }
+  #preview { background: #ffffff0d; border: 1px solid #ffe5f531 }
+  #copy { color: #2a1121; background: #ffc8dd }
+  #copy:hover { background: #ffdaea }
+  @media (max-width: 365px) {
+    dialog { padding: 18px }
+    form footer button { padding: 11px }
+  }
   @media (max-aspect-ratio: 1/1) {
     #editor { top: 6%; left: 7%; font-size: clamp(12px, 2.95vw, 17px); width: 88%; line-height: 1.6 }
     #lines div { height: 1.6em }
@@ -270,22 +298,28 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
     <button id="sound" title="Bật nhạc" aria-label="Bật nhạc" aria-pressed="false">
       <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="mute" d="m16 10 5 5m0-5-5 5"/><path class="waves" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
     </button>
-    <button id="edit" title="Đổi tên người nhận" aria-label="Đổi tên người nhận">
+    <button id="edit" title="Tạo thiệp và đổi tên người nhận" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24"><path d="m4 15 12-12q1-1 2 0l3 3q1 1 0 2L9 20l-6 1zM14 5l5 5"/></svg>
+      Tạo thiệp
     </button>
     <button id="full" title="Toàn màn hình" aria-label="Toàn màn hình">
       <svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/></svg>
     </button>
   </nav>
 </main>
-<dialog>
+<dialog aria-labelledby="create-title">
   <form>
+    <h2 id="create-title">Tạo thiệp Giáng sinh</h2>
+    <button id="cancel" type="button" aria-label="Đóng">×</button>
     <label for="name">Tên người nhận</label>
-    <input id="name" required maxlength="32" autocomplete="off" pattern=".*\S.*" placeholder="Nhập tên người nhận">
+    <input id="name" required maxlength="32" autocomplete="off" pattern=".*\S.*" placeholder="Ví dụ: Minh Châu" aria-describedby="guide">
+    <p id="guide">Nhập tên rồi chọn <strong>Xem thử</strong> để xem thiệp từ đầu. Khi muốn gửi, chọn <strong>Sao chép link</strong> rồi dán vào tin nhắn.</p>
     <footer>
-      <button id="cancel" type="button">Hủy</button>
-      <button type="submit">Lưu và phát lại</button>
+      <button id="preview" type="submit">Xem thử</button>
+      <button id="copy" type="submit">Sao chép link</button>
     </footer>
+    <div id="feedback" role="status"></div>
+    <input id="manualLink" readonly hidden aria-label="Liên kết thiệp">
   </form>
 </dialog>
 <script>
@@ -313,7 +347,9 @@ function cleanName(value) {
   return Array.from((value || '').trim().replace(/\s+/g, ' ')).slice(0, 32).join('');
 }
 
-let recipient = cleanName(new URLSearchParams(location.search).get('to')) || 'Quynh Anh';
+const params = new URLSearchParams(location.search);
+let customName = cleanName(params.get('to'));
+let recipient = customName || 'Quynh Anh';
 let started = performance.now();
 let width, height, unit, originY, dpr;
 const script = [
@@ -751,17 +787,6 @@ function restart() {
   }
 }
 
-const controls = document.querySelector('nav');
-let hideTimer;
-function showControls() {
-  controls.classList.add('active');
-  clearTimeout(hideTimer);
-  hideTimer = setTimeout(() => controls.classList.remove('active'), 2400);
-}
-window.addEventListener('pointermove', showControls);
-window.addEventListener('pointerdown', showControls);
-showControls();
-
 const sound = byId('sound');
 sound.onclick = () => {
   if (music) stopMusic();
@@ -785,23 +810,60 @@ document.addEventListener('fullscreenchange', () => {
 
 const dialog = document.querySelector('dialog');
 const nameInput = byId('name');
-byId('edit').onclick = () => {
-  nameInput.value = recipient;
+const feedback = byId('feedback');
+const manualLink = byId('manualLink');
+let draftVersion = 0;
+
+function resetFeedback() {
+  draftVersion++;
+  feedback.textContent = '';
+  manualLink.hidden = true;
+}
+
+function openCreator() {
+  resetFeedback();
+  nameInput.value = customName;
+  document.title = 'Tạo thiệp Giáng sinh';
   dialog.showModal();
+  nameInput.focus();
   nameInput.select();
-};
+}
+byId('edit').onclick = openCreator;
+nameInput.oninput = resetFeedback;
 byId('cancel').onclick = () => dialog.close();
-dialog.querySelector('form').onsubmit = event => {
+dialog.onclose = () => {
+  document.title = 'Merry Christmas · ' + recipient;
+};
+dialog.querySelector('form').onsubmit = async event => {
   event.preventDefault();
-  recipient = cleanName(nameInput.value);
-  setRecipient();
-  if (location.protocol !== 'file:') {
-    const url = new URL(location.href);
+  const name = cleanName(nameInput.value);
+  customName = name;
+  if (event.submitter !== byId('copy')) {
+    recipient = name;
+    setRecipient();
+    const url = new URL(location.pathname, location.href);
     url.searchParams.set('to', recipient);
-    history.replaceState(null, '', url);
+    if (location.protocol !== 'file:') history.replaceState(null, '', url);
+    dialog.close();
+    restart();
+    return;
   }
-  dialog.close();
-  restart();
+
+  resetFeedback();
+  const version = draftVersion;
+  const local = location.protocol === 'file:' || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+  const link = local ? new URL('https://phamtuan812.github.io/merry-christmas/') : new URL(location.pathname, location.href);
+  link.searchParams.set('to', name);
+  try {
+    await navigator.clipboard.writeText(link.href);
+    if (version === draftVersion) feedback.textContent = 'Đã sao chép link thiệp cho ' + name + '. Dán vào tin nhắn để gửi.';
+  } catch {
+    if (version !== draftVersion) return;
+    feedback.textContent = 'Hãy sao chép đường dẫn bên dưới rồi dán vào tin nhắn.';
+    manualLink.value = link.href;
+    manualLink.hidden = false;
+    manualLink.select();
+  }
 };
 
 let textFinished = false;
@@ -821,6 +883,7 @@ function animate(now) {
 
 setRecipient();
 resize();
+if (params.get('create') === '1') openCreator();
 window.addEventListener('resize', () => {
   resize();
   drawText((performance.now() - started) / 1000);
