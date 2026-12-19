@@ -26,6 +26,7 @@
   #sky { opacity: 0 }
   #light { mix-blend-mode: screen }
   #editor {
+    opacity: 0;
     position: absolute;
     top: 11.45%;
     left: 4%;
@@ -279,7 +280,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 <body>
 <main>
   <canvas id="sky" aria-hidden="true"></canvas>
-  <canvas id="light" aria-label="Hộp quà mở ra, bụi hồng kết thành cây thông lấp lánh với trái tim trên đỉnh"></canvas>
+  <canvas id="light" aria-label="Tuần lộc kéo xe ông già Noel qua trăng. Hộp quà rơi xuống, bung pháo hoa hình trái tim rồi bụi hồng kết thành cây thông."></canvas>
   <section id="editor" aria-hidden="true">
     <div id="filename">noel.js</div>
     <div id="lines"></div>
@@ -350,16 +351,19 @@ function cleanName(value) {
 const params = new URLSearchParams(location.search);
 let customName = cleanName(params.get('to'));
 let recipient = customName || 'Quynh Anh';
-let started = performance.now();
-let width, height, unit, originY, dpr;
+const release = 2.4;
+const deliveryTime = 3.2;
+let started;
+let waitingForPreview = params.get('create') === '1';
+let width, height, unit, originY, dpr, scenery;
 const script = [
   [0, '// Christmas Eve'],
   [0, 'const tree = new Pine();'],
   [0, ''],
-  [.03, 'const light = gift.open();'],
-  [.85, 'await light.spiral();'],
-  [2.01, 'const dust = light.scatter();'],
-  [3.66, 'await dust.gather();'],
+  [2.58, 'const light = gift.open();'],
+  [3.11, 'await light.spiral();'],
+  [3.6, 'const dust = light.scatter();'],
+  [4.15, 'await dust.gather();'],
   [4.36, ''],
   [4.72, 'tree.formFrom(dust);'],
   [7.05, ''],
@@ -380,12 +384,12 @@ function drawText(t) {
   for (let i = 0; i < script.length; i++) {
     const [at, line] = script[i];
     if (t < at) break;
-    const count = at === 0 ? line.length : Math.floor((t - at) * 29) + 1;
+    const count = at === 0 ? line.length : Math.floor((t - at) * (at < 5 ? 54 : 29)) + 1;
     const current = line.slice(0, count);
     const row = lines.children[i] || lines.appendChild(document.createElement('div'));
     if (row.textContent !== current) row.textContent = current;
   }
-  editor.style.opacity = narrow.matches ? 1 - ease(3.75, 5.1, t) : 1;
+  editor.style.opacity = ease(2.42, 3.1, t) * (narrow.matches ? 1 - ease(3.75, 5.1, t) : 1);
   const progress = Math.max(0, Math.min(1, (t - 10.88) / 1.58));
   message.style.opacity = ease(10.88, 11.08, t);
   message.querySelector('h1').style.clipPath = 'inset(-20% ' + (100 - progress * 105) + '% -20% -5%)';
@@ -402,6 +406,7 @@ function resize() {
   }
   unit = narrow.matches ? Math.min(height * .71, width * 1.28) : Math.min(height, width * .695);
   originY = height * (narrow.matches ? .555 : .5) - unit / 2;
+  scenery = null;
   background.setTransform(dpr, 0, 0, dpr, 0, 0);
   for (let i = 0; i < width * height / 620; i++) {
     const x = random() * width;
@@ -449,18 +454,294 @@ const snow = Array.from({length: 400}, () => ({
   x: random(), y: random(), size: random() ** 3, phase: random() * tau
 }));
 
+// Paint the winter landscape once per viewport. Only the moving layers redraw.
+function winterNight() {
+  const scene = surface(canvas.width, canvas.height);
+  scene.scale(dpr, dpr);
+  const horizon = height * .87;
+  const moonX = width * .54;
+  const moonY = height * .275;
+  const radius = Math.min(height * .155, width * .224);
+  const dusk = scene.createLinearGradient(0, 0, 0, height);
+  dusk.addColorStop(0, '#080920');
+  dusk.addColorStop(.42, '#29245a');
+  dusk.addColorStop(.70, '#775080');
+  dusk.addColorStop(.87, '#f49ba3');
+  dusk.addColorStop(1, '#633869');
+  scene.fillStyle = dusk;
+  scene.fillRect(0, 0, width, height);
+  const haze = scene.createRadialGradient(moonX, moonY, 0, moonX, moonY, radius * 3.7);
+  haze.addColorStop(0, '#fff5e7');
+  haze.addColorStop(.25, '#ffceba99');
+  haze.addColorStop(.5, '#eaa8e22e');
+  haze.addColorStop(1, '#eb9ed400');
+  scene.fillStyle = haze;
+  scene.fillRect(0, 0, width, height);
+  scene.save();
+  scene.translate(moonX, moonY);
+  scene.beginPath();
+  scene.arc(0, 0, radius, 0, tau);
+  const moon = scene.createLinearGradient(0, -radius, 0, radius);
+  moon.addColorStop(0, '#fffef0');
+  moon.addColorStop(1, '#ffcfb7');
+  scene.fillStyle = moon;
+  scene.fill();
+  scene.clip();
+  for (let i = 0; i < 180; i++) {
+    const a = random() * tau;
+    const r = radius * Math.sqrt(random());
+    scene.beginPath();
+    scene.arc(r * cos(a), r * sin(a), radius * (.012 + random() ** 5 * .23), 0, tau);
+    scene.fillStyle = i % 2 ? '#e989810d' : '#fffceb1c';
+    scene.fill();
+  }
+  scene.restore();
+
+  // Layered, irregular fir branches keep the skyline crisp at phone resolution.
+  function fir(x, y, size) {
+    scene.save();
+    scene.translate(x, y);
+    scene.scale(size, size);
+    scene.beginPath();
+    scene.moveTo(0, -1);
+    for (const side of [1, -1]) {
+      for (let j = 0; j < 10; j++) {
+        const k = side === 1 ? j + 1 : 10 - j;
+        const span = side * (.018 + k * .017) * (.8 + .45 * random());
+        scene.lineTo(span * .38, -1 + .098 * k - (side > 0 ? .11 : -.02));
+        scene.lineTo(span, -1 + .098 * k);
+        scene.lineTo(span * .54, -1 + .098 * k - .026);
+      }
+      if (side === 1) scene.lineTo(0, .025);
+    }
+    scene.closePath();
+    scene.fill();
+    scene.restore();
+  }
+  const shadows = ['#7b5685', '#503763', '#302648', '#17152e', '#0a0b1c'];
+  const snowcaps = ['#deb0c7', '#aa81b0', '#77609a', '#473967', '#211d3b'];
+  for (let layer = 0; layer < shadows.length; layer++) {
+    const baseY = horizon + (layer - 2) * height * .054;
+    const spacing = 3 + layer * 1.6;
+    const ridge = x => baseY - height * (.03 * sin(x / width * 8 + layer * 1.6)
+      + .024 * sin(x / width * 3.8 + layer) + .08 * (2 * x / width - 1) ** 2);
+    scene.fillStyle = shadows[layer];
+    for (let x = -6; x < width + 10; x += spacing) {
+      const edge = Math.abs(2 * x / width - 1);
+      const size = height * (.018 + .014 * layer + .22 * edge ** 4 * layer / 4) * (.4 + random());
+      fir(x, ridge(x) + 2, size);
+    }
+    for (const offset of [0, 4]) {
+      scene.beginPath();
+      scene.moveTo(-2, height);
+      for (let x = -2; x < width + 6; x += 4) scene.lineTo(x, ridge(x) + offset);
+      scene.lineTo(width + 6, height);
+      scene.fillStyle = offset ? shadows[layer] : snowcaps[layer];
+      scene.fill();
+    }
+    if (layer === 2) {
+      for (let i = 0; i < 34; i++) {
+        const x = width * (.07 + .86 * random());
+        const y = ridge(x);
+        const size = (.008 + random() * .013) * height;
+        scene.fillStyle = '#30213f';
+        scene.fillRect(x - size / 2, y - size * .7, size, size * .85);
+        scene.beginPath();
+        scene.moveTo(x - size * .72, y - size * .65);
+        scene.lineTo(x, y - size * 1.25);
+        scene.lineTo(x + size * .72, y - size * .65);
+        scene.fill();
+        scene.strokeStyle = '#dfb6d6';
+        scene.lineWidth = size * .14;
+        scene.stroke();
+        scene.fillStyle = '#ffdf91';
+        scene.shadowBlur = 8;
+        scene.shadowColor = '#ffad38';
+        for (const dx of [-.34, .12]) scene.fillRect(x + dx * size, y - size * .53, size * .21, size * .31);
+        scene.shadowBlur = 0;
+      }
+    }
+  }
+  return scene.canvas;
+}
+
+const outlines = new Map();
+function shape(path, fill, edge, weight = 1) {
+  if (!outlines.has(path)) outlines.set(path, new Path2D(path));
+  const outline = outlines.get(path);
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill(outline);
+  }
+  if (edge) {
+    ctx.lineWidth = weight;
+    ctx.strokeStyle = edge;
+    ctx.stroke(outline);
+  }
+}
+
+function oval(x, y, rx, ry, fill) {
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, tau);
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+
+function reindeer(phase) {
+  const stride = sin(phase);
+  // Each pair has a near and far leg with a separate ankle swing.
+  for (const side of [-1, 1]) {
+    for (const front of [-1, 1]) {
+      ctx.save();
+      ctx.translate(front * 12, 2);
+      ctx.rotate(-front * (.89 + .51 * stride + .28 * side));
+      const fur = side > 0 ? '#60323a' : '#311e34';
+      shape('M-4 -3 Q-5 4 -2 13 L2 13 Q5 4 4 -3 Z', fur);
+      ctx.translate(0, 12);
+      ctx.rotate(front * (.64 + .58 * cos(phase + side * .68)));
+      shape('M-2 -1 L-1 11 L-3 14 L2 14 L1.6 0Z', fur);
+      oval(-.4, 13.6, 2.7, 1.45, '#291835');
+      ctx.restore();
+    }
+  }
+  shape('M-17 -3 Q-28 -12 -24 -4 Q-21 1 -15 2', '#ffe2c2');
+  shape('M-18 2 C-18 -13 -3 -5 8 -8 Q14 -9 17 -21 L23 -18 C21 -6 23 4 12 7 Q6 10 -4 6 Q-16 12 -18 2Z', '#8e4b3e', '#eda369', .75);
+  shape('M-17 -1 Q-3 -8 12 -7 Q5 -3 -17 -1', '#bd6e47');
+  shape('M21 -16 Q23 -4 15 4 L13 1 L9 4 Q15 -5 16 -14', '#ffdbad');
+  const gold = '#ffcb7b';
+  ctx.save();
+  ctx.translate(19, -18);
+  ctx.rotate(.085 * stride);
+  shape('M0 -4 Q-12 -11 -15 -22 M-8 -11 Q-9 -14 -8 -19 M-12 -16 L-19 -18 M0 -6 Q4 -15 0 -22 M2 -14 L7 -20 M1 -17 L-3 -20', null, gold, 1.6);
+  shape('M-3 -3 Q-12 -9 -11 -4 Q-9 0 -4 0 M-5 0 Q-4 -9 4 -6 L10 -1 L16 0 Q16 6 7 6 Q-5 8 -5 0', '#a95942', '#f2ac79', .7);
+  oval(10, 3, 5.7, 3.2, '#ffe3c0');
+  oval(4, -.4, 1.45, 1.55, '#25172c');
+  oval(4.4, -1, .5, .5, '#fff9ea');
+  ctx.shadowColor = '#ff544a';
+  ctx.shadowBlur = 8;
+  oval(15.4, 1.2, 2.6, 2.4, '#ff5149');
+  ctx.restore();
+  shape('M13 -13 Q16 -10 21 -10', null, '#c81645', 3.5);
+  oval(20, -8, 2, 2.5, gold);
+  for (let i = 0; i < 3; i++) oval(-11 + i * 4, -3 + i % 2 * 2, 1, .85, '#ffdaa4');
+}
+
+function santa(t) {
+  const cream = '#fff3df', red = '#d82040', gilt = '#ffca69';
+  shape('M-40 6 L-31 23 M19 8 L12 22 M-55 22 Q-50 25 -36 25 H34 Q60 24 53 13 Q49 8 45 13', null, gilt, 3.4);
+  shape('M-57 -7 Q-62 -28 -41 -34 L-47 -45 L-39 -42 L-29 -48 L-30 -35 Q-14 -33 -16 -6Z', '#ab5e34', gilt);
+  shape('M-44 -33 L-28 -37', null, '#ffcf78', 3);
+  shape('M-24 -3 Q-19 -36 4 -32 Q18 -27 24 -1Z', red, '#ff9c81');
+  shape('M1 -23 Q11 -12 23 -12', null, '#a00b38', 9);
+  oval(22, -12, 4.2, 6, cream);
+  oval(27, -13, 5, 4, '#392239');
+  ctx.save();
+  ctx.translate(-13, -20);
+  ctx.rotate(-1.05 + .32 * sin(t * 9));
+  shape('M0 0 L0 -18', null, red, 10);
+  oval(0, -17, 6, 4, cream);
+  oval(0, -24, 4.6, 6, '#991735');
+  oval(4, -22, 2.6, 3.1, '#991735');
+  ctx.restore();
+  oval(0, -38, 13.5, 14, cream);
+  oval(5, -39, 10.3, 9.2, '#ffbf97');
+  shape('M-8 -40 Q-3 -28 16 -34 Q22 -24 11 -16 Q-9 -18 -8 -40', cream);
+  oval(8, -39, 1.4, 1.75, '#281a35');
+  oval(14, -35, 3.6, 2.8, '#ff917d');
+  shape('M-13 -46 Q-16 -54 -31 -48 Q-4 -71 13 -47Z', red, '#ff907f');
+  oval(-30, -48, 4.9, 5.3, cream);
+  shape('M-13 -44 Q-5 -48 13 -45', null, cream, 6);
+  shape('M-63 -23 Q-59 -29 -51 -19 Q-35 -2 20 -6 Q41 -8 41 -18 Q50 -15 43 -4 Q34 17 13 17 H-32 Q-45 17 -54 -8 Q-55 -16 -63 -23Z', '#a41138', gilt, 2);
+  shape('M-48 -11 Q-21 5 34 -5 Q27 13 -8 11 L-30 10Z', '#ed2442');
+  shape('M-16 -4 L-14 2 L-6 4 L-14 6 L-16 13 L-18 6 L-26 4 L-18 2Z', gilt);
+  shape('M-42 19 L33 19', null, '#ffd27c', 2);
+}
+
+const trail = Array.from({length: 720}, () => ({
+  age: random(), offset: random() - .5, phase: random() * tau
+}));
+
+function flight(t) {
+  const scale = Math.min(width / 485, height / 370);
+  const speed = width * .26;
+  const x = width * .47 + (t - release) * speed + (width * .21 + 45) * Math.max(0, t - release) ** 2;
+  const y = height * (.36 + .078 * sin(t * 1.98) - .11 * Math.max(0, t - release));
+  return {x, y, scale};
+}
+
+function drawFlight(t) {
+  if (t > 4.45) return;
+  const {x, y, scale} = flight(t);
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  for (const p of trail) {
+    const age = p.age * 1.12;
+    const pos = flight(t - age);
+    const sx = pos.x - scale * (40 + age * 85);
+    const sy = pos.y + scale * (23 + age * (p.offset * 53 + 12 * sin(8 * age + t) + 24 * age));
+    const pulse = .5 + .5 * cos(t * 8 + p.phase);
+    const alpha = (1 - p.age) * (.32 + pulse * .68);
+    shine(sx, sy, scale * (3 + 4 * pulse), alpha * .44);
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = '#ffdf8d';
+    ctx.fillRect(sx, sy, 1.6 * scale, 1.6 * scale);
+    if (p.phase < .17) shine(sx, sy, scale * (2 + pulse * 6), alpha, glint);
+  }
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.rotate(.12 * cos(t * 1.98) - .1 * ease(2.4, 3.4, t));
+  let lastX = 26, lastY = -13;
+  for (let i = 0; i < 3; i++) {
+    const phase = 10 * t - i * .93;
+    const dx = 93 + i * 76;
+    const dy = -8 - 6 * i + sin(phase) * 3.4;
+    ctx.strokeStyle = '#9a4835';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(lastX, lastY);
+    ctx.quadraticCurveTo((lastX + dx) / 2, lastY + 14, dx + 18, dy - 10);
+    ctx.stroke();
+    ctx.strokeStyle = '#ffd7a3';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(dx, dy);
+    ctx.rotate(.065 * cos(phase));
+    reindeer(phase);
+    ctx.restore();
+    lastX = dx + 18;
+    lastY = dy - 10;
+  }
+  santa(t);
+  ctx.restore();
+}
+
 function drawSky(t) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, width, height);
+  const night = 1 - .76 * ease(.44, 1.67, t) - .24 * ease(1.7, 3.48, t);
+  if (night > 0) {
+    scenery ??= winterNight();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = night;
+    ctx.drawImage(scenery, 0, 0, width, height);
+    ctx.globalAlpha = 1;
+  } else {
+    scenery = null;
+  }
   ctx.globalCompositeOperation = 'lighter';
-  const visibility = ease(5.45, 7.12, t);
+  const visibility = Math.max(night, ease(5.45, 7.12, t));
   if (t < 8 || sky.style.opacity !== '0.83') sky.style.opacity = .83 * visibility;
   if (visibility) {
     for (const p of snow) {
-      const y = (p.y * height + t * (1.2 + p.size * 8)) % height;
+      const y = (p.y * height + t * (1.2 + p.size * 8) + Math.min(0, t) * 30 * p.size + height) % height;
       const x = p.x * width + 8 * sin(p.phase + .45 * t);
       const pulse = (.5 + .5 * sin(p.phase + 1.3 * t)) ** 3;
-      shine(x, y, .9 + p.size * 3.6, (.16 + pulse * .75) * visibility);
+      shine(x, y, .9 + p.size * (3.6 + 4 * night), (.16 + pulse * .75) * visibility);
     }
   }
   // Scene coordinates use the 863 × 485 reference frame, with x = 0 at its center.
@@ -469,14 +750,31 @@ function drawSky(t) {
 }
 
 function gift(t) {
+  if (t + deliveryTime < release) return;
   const drop = ease(.55, 1.84, t);
-  const open = ease(.46, 1.22, t);
+  const open = ease(.34, .88, t);
   const settle = ease(4.64, 5.77, t);
   const alpha = 1 - ease(1.07, 1.63, t) + settle * .94;
   if (!alpha) return;
   ctx.save();
-  ctx.translate(0, 268 + 145 * drop + 48 * settle + 2.5 * sin(t * 4) * (1 - drop));
-  const scale = .72 - .37 * drop;
+  const fall = Math.min(1, 1 + t / (deliveryTime - release));
+  if (t < 0) {
+    const pos = flight(release);
+    const startX = (pos.x - width / 2) * 485 / unit;
+    const startY = (pos.y + 20 * pos.scale - originY) * 485 / unit;
+    for (let j = 1; j <= 40; j++) {
+      const u = Math.max(0, fall - j * .009);
+      shine(startX * (1 - u) + 14 * sin(Math.PI * u) + 6 * cos(j * 3 + t * 10),
+        startY + (268 - startY) * u * u, j % 6 ? 4 : 9,
+        (1 - j / 40) * sin(Math.PI * fall), glint);
+    }
+    ctx.translate(startX * (1 - fall) + 14 * sin(Math.PI * fall), startY + (268 - startY) * fall * fall);
+    ctx.rotate(.32 * sin(t * 6));
+  } else {
+    const bounce = 15 * Math.abs(sin(t * 14)) * Math.exp(-8 * t);
+    ctx.translate(0, 268 + 145 * drop + 48 * settle - bounce + 2.5 * sin(t * 4) * (1 - drop));
+  }
+  const scale = .36 + .36 * fall - .37 * drop;
   ctx.scale(scale, scale);
   shine(0, -14, 105, .14 * alpha);
   ctx.globalCompositeOperation = 'source-over';
@@ -497,8 +795,8 @@ function gift(t) {
   panel(['#f0ced1','#fffbfa','#f8e6e4'], -36,-20, 5,-26, 36,-20, -6,-14);
   panel(satin, -26,-18, -18,-16, -18,19, -26,17);
   panel(satin, 19,-18, 11,-16, 11,20, 19,18);
-  ctx.translate(-4 * open * (1 - settle), -(19 * open) * (1 - settle));
-  ctx.rotate(-open * .15 * (1 - settle));
+  ctx.translate(-46 * open * (1 - settle), -63 * open * (1 - settle));
+  ctx.rotate(-open * .58 * (1 - settle));
   panel(paper, -38,-34, -6,-27, -6,-12, -38,-19);
   panel(['#e4b5c2','#fff8f9','#fffefe'], 38,-34, -6,-27, -6,-12, 38,-19);
   panel(['#ffe8eb','#fffbf9','#f9d5d9'], -38,-34, 5,-40, 38,-34, -6,-27);
@@ -514,6 +812,103 @@ function gift(t) {
     ctx.strokeStyle = '#fffaf8';
     ctx.lineWidth = 3.2;
     ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Generate each shell once. Evaluate drag and gravity from its age, independent of frame rate.
+function shell(at, side, y, radius, color, heart = false) {
+  const halo = surface(64, 64);
+  const glow = halo.createRadialGradient(32, 32, 0, 32, 32, 32);
+  glow.addColorStop(0, '#fffdea');
+  glow.addColorStop(.12, color);
+  glow.addColorStop(.38, color + '50');
+  glow.addColorStop(1, color + '00');
+  halo.fillStyle = glow;
+  halo.fillRect(0, 0, 64, 64);
+  const count = heart ? 180 : 130;
+  const sparks = Array.from({length: count}, (_, i) => {
+    const a = tau * (i + random() * .7) / count;
+    const speed = heart ? .96 + random() * .08 : .32 + .72 * Math.sqrt(random());
+    return {
+      vx: speed * (heart ? sin(a) ** 3 : cos(a)),
+      vy: speed * (heart ? (-13 * cos(a) + 5 * cos(2*a) + 2 * cos(3*a) + cos(4*a)) / 16 : sin(a)),
+      life: 1.14 + .66 * random(), phase: random() * tau,
+      tone: i % 5 ? color : '#fff3c2'
+    };
+  });
+  return {at, side, y, radius, sparks, heart, glow: halo.canvas};
+}
+const fireworks = [
+  shell(1.02, -.54, 103, 105, '#ffac43'),
+  shell(1.23, .53, 96, 111, '#3adfff'),
+  shell(1.54, -.62, 234, 86, '#ce67ff'),
+  shell(1.72, .62, 215, 86, '#ff9843'),
+  shell(1.94, 0, 144, 105, '#ff548e', true)
+];
+
+function drawFireworks(t) {
+  if (t < .42 || t > 3.7) return;
+  const half = Math.min(435, width * 242.5 / unit);
+  ctx.save();
+  ctx.lineCap = 'round';
+  const flash = ease(.42, .62, t) * (1 - ease(.68, 1.24, t));
+  shine(0, 248, 110, flash * .79);
+  shine(0, 248, 32, flash, glint);
+  for (const burst of fireworks) {
+    const age = t - burst.at;
+    const x = burst.side * half;
+    const y = burst.y;
+    const radius = Math.min(burst.radius, half * (burst.heart ? .49 : .97 - Math.abs(burst.side)));
+    if (age < 0) {
+      const launch = .5 + (burst.at - 1) * .84;
+      const p = (t - launch) / (burst.at - launch);
+      for (let i = 0; i < 36; i++) {
+        const f = p - i * .012;
+        if (f < 0) break;
+        const px = x * f;
+        const py = 251 + (y - 251) * f - 180 * f * (1 - f);
+        shine(px, py, i ? 6 : 13, (1 - i / 36) ** 2, i ? burst.glow : glint);
+      }
+      continue;
+    }
+    if (age > 1.8) continue;
+    shine(x, y, radius * 1.42, .68 * Math.exp(-age * 2.8), burst.glow);
+    shine(x, y, 28, 1 - ease(0, .28, age), glint);
+    const distance = radius * (1 - Math.exp(-age * 3.5));
+    const gravity = burst.heart ? 12 : 32;
+    for (const s of burst.sparks) {
+      if (age > s.life) continue;
+      const alpha = (1 - ease(.72, s.life, age)) * (.83 + .17 * sin(s.phase + age * 20));
+      const px = x + distance * s.vx;
+      const py = y + distance * s.vy + gravity * age * age;
+      ctx.strokeStyle = s.tone;
+      let tx = px, ty = py;
+      const step = burst.heart ? .045 : .092 + .024 * sin(s.phase);
+      for (let j = 1; j <= 4; j++) {
+        const past = Math.max(0, age - step * j);
+        const r = radius * (1 - Math.exp(-past * 3.5));
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        tx = x + r * s.vx;
+        ty = y + r * s.vy + gravity * past * past;
+        ctx.lineTo(tx, ty);
+        ctx.lineWidth = 1.45 - .25 * j;
+        ctx.globalAlpha = alpha * (1.13 - j * .24);
+        ctx.stroke();
+        if (!past) break;
+      }
+      shine(px, py, burst.heart ? 6 : 8, alpha * .79, burst.glow);
+      if (s.phase < .52) shine(px, py, 4 + 3 * sin(s.phase + age * 16), alpha, glint);
+    }
+  }
+  // A comet carries the light from the heart down to the tree's first particle.
+  if (t > 2.47) {
+    for (let i = 0; i < 64; i++) {
+      const p = ease(2.47, 3.02, t - i * .006);
+      shine(32 * sin(p * tau) * (1 - p), 154 + p * 90, i ? 7 : 25,
+        (1 - i / 64) * ease(2.47, 2.64, t) * (1 - ease(2.96, 3.22, t)), i ? soft : glint);
+    }
   }
   ctx.restore();
 }
@@ -778,9 +1173,10 @@ function startMusic() {
   playPhrase();
 }
 function restart() {
+  waitingForPreview = false;
   lines.replaceChildren();
   textFinished = false;
-  started = performance.now();
+  started = undefined;
   if (music) {
     stopMusic();
     startMusic();
@@ -832,6 +1228,7 @@ byId('edit').onclick = openCreator;
 nameInput.oninput = resetFeedback;
 byId('cancel').onclick = () => dialog.close();
 dialog.onclose = () => {
+  if (waitingForPreview) restart();
   document.title = 'Merry Christmas · ' + recipient;
 };
 dialog.querySelector('form').onsubmit = async event => {
@@ -868,25 +1265,30 @@ dialog.querySelector('form').onsubmit = async event => {
 
 let textFinished = false;
 function animate(now) {
-  const t = Math.max(0, (now - started) / 1000);
+  requestAnimationFrame(animate);
+  if (waitingForPreview && scenery) return;
+  started ??= now;
+  const elapsed = waitingForPreview ? 1.55 : (now - started) / 1000;
+  const t = elapsed - deliveryTime;
   drawSky(t);
+  drawFlight(elapsed);
   drawTree(t);
   drawRibbon(t);
   drawHeart(t);
   gift(t);
+  drawFireworks(t);
   if (!textFinished) {
     drawText(t);
     textFinished = t >= 14;
   }
-  requestAnimationFrame(animate);
 }
 
 setRecipient();
 resize();
-if (params.get('create') === '1') openCreator();
+if (waitingForPreview) openCreator();
 window.addEventListener('resize', () => {
   resize();
-  drawText((performance.now() - started) / 1000);
+  textFinished = false;
 });
 requestAnimationFrame(animate);
 </script>
