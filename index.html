@@ -734,14 +734,30 @@ function drawSky(t) {
     scenery = null;
   }
   ctx.globalCompositeOperation = 'lighter';
-  const visibility = Math.max(night, ease(5.45, 7.12, t));
+  const winter = ease(5.45, 7.12, t);
+  const visibility = Math.max(night, winter);
   if (t < 8 || sky.style.opacity !== '0.83') sky.style.opacity = .83 * visibility;
+  if (winter || t < 0) {
+    const drift = t - 5.45;
+    sky.style.transform = winter
+      ? 'translate(' + 2.8 * sin(.19 * drift) + '%, ' + 3 * sin(.14 * drift) + '%) scale(1.08)'
+      : '';
+  }
   if (visibility) {
+    const fall = Math.max(0, t - 5.45);
+    const portrait = narrow.matches;
     for (const p of snow) {
-      const y = (p.y * height + t * (1.2 + p.size * 8) + Math.min(0, t) * 30 * p.size + height) % height;
-      const x = p.x * width + 8 * sin(p.phase + .45 * t);
-      const pulse = (.5 + .5 * sin(p.phase + 1.3 * t)) ** 3;
-      shine(x, y, .9 + p.size * (3.6 + 4 * night), (.16 + pulse * .75) * visibility);
+      const speed = (14 + 62 * p.size) * Math.min(1.5, height / 680);
+      const y = (p.y * (height + 20) + Math.min(0, t) * 38 * p.size + fall * speed + height + 20) % (height + 20) - 10;
+      const x = p.x * width + (8 + 22 * winter * p.size) * sin(p.phase + .83 * t)
+        + winter * 16 * sin(.52 * t + y * .005);
+      const pulse = (.5 + .5 * sin(p.phase + 2.1 * t)) ** 3;
+      // Dim passing flakes behind the greeting and code while keeping the center bright.
+      const textArea = portrait
+        ? 1 - ease(.21, .29, y / height)
+        : Math.max(1 - ease(.25, .34, x / width), ease(.65, .71, x / width) * (1 - ease(.15, .24, Math.abs(y / height - .41))));
+      const alpha = (.19 + .22 * p.size + pulse * .59) * visibility * (1 - .79 * winter * textArea);
+      shine(x, y, 1.1 + p.size * 7, alpha, p.size > .88 && p.phase < 2 ? glint : soft);
     }
   }
   // Scene coordinates use the 863 × 485 reference frame, with x = 0 at its center.
@@ -1001,11 +1017,21 @@ const dust = Array.from({length: 66000}, (_, i) => {
   };
 });
 
-const ground = Array.from({length: 10500}, () => {
-  const angle = random() * tau;
-  const r = 205 * random() ** .72;
-  return {x: r * cos(angle), y: 443 + r * .125 * sin(angle), phase: random() * tau, r};
+const ground = Array.from({length: 10500}, (_, i) => {
+  const r = 194 * random() ** .72;
+  return {
+    r, angle: random() * tau, phase: random() * tau,
+    speed: .54 + .47 * (1 - r / 194), trail: i % 7 === 0
+  };
 });
+
+function orbitRadius(angle, t) {
+  return 170 + 10 * sin(3 * angle - .6 * t);
+}
+
+function orbitHeight(angle, t) {
+  return 443 - 4 * cos(2 * angle + t);
+}
 
 function drawTree(t) {
   if (t < 2.75) return;
@@ -1063,9 +1089,14 @@ function drawTree(t) {
     ctx.scale(1, .138);
     shine(0, 0, 273, floor * .54);
     ctx.restore();
-    for (const grainOnFloor of ground) {
-      const {x, y, phase, r} = grainOnFloor;
-      grain(x, y, (.28 + .18 * sin(t * 2 + phase)) * floor * (1 - r / 218));
+    for (const p of ground) {
+      const angle = p.angle + t * p.speed;
+      const r = p.trail ? orbitRadius(angle, t) + 7 * sin(p.phase) : p.r;
+      const x = r * cos(angle);
+      const y = (p.trail ? orbitHeight(angle, t) : 443) + r * .125 * sin(angle) + 1.6 * sin(p.phase + 2 * t);
+      const sparkle = .5 + .5 * sin(t * 2 + p.phase);
+      const light = p.trail ? .32 + .6 * sparkle : (.1 + .36 * sparkle) * (1 - r / 218);
+      grain(x, y, light * floor);
     }
   }
   expose(wide);
@@ -1081,8 +1112,8 @@ function drawRibbon(t) {
   const progress = Math.max(0, Math.min(1, (t - 8.01) / 1.59));
   if (!progress) return;
   ctx.fillStyle = '#ffb5ce';
-  // Keep the bottom turn anchored beside the gift as the tree keeps shimmering.
-  const phase = .126 * (Math.min(t, 19.9) - 10);
+  // Keep winding after the greeting appears, with no reset at the end of a turn.
+  const phase = .62 * (t - 10);
   for (let i = ribbon.length - 1; i >= (1 - progress) * 5000; i--) {
     const p = ribbon[i];
     const turns = p.level * 4.85;
@@ -1091,11 +1122,37 @@ function drawRibbon(t) {
     const r = 10 + 136 * p.level ** 1.3;
     const x = r * cos(angle);
     const y = 89 + 319 * p.level ** 1.25 + .054 * r * z - .041 * x;
-    const intensity = (.026 + .97 * ease(-.39, .32, z)) * (.79 + .21 * sin(p.phase + 4 * t))
+    const shimmer = (.5 + .5 * cos(3 * angle - t * 3.7 + turns)) ** 10;
+    const intensity = (.026 + .97 * ease(-.39, .32, z)) * (.73 + .21 * sin(p.phase + 4 * t) + shimmer * .5)
       * (.32 + .68 * p.level) * (1 - ease(1.01, 1.06, p.level));
     if (i % 3 === 0) shine(x, y, 10 + 7 * p.level, .155 * intensity);
-    ctx.globalAlpha = intensity * .84;
+    if (i % 47 === 0 && shimmer > .6) shine(x, y, 12 * shimmer, intensity, glint);
+    ctx.globalAlpha = Math.min(1, intensity * .84);
     ctx.fillRect(x + p.x, y + p.y, 1, 1);
+  }
+}
+
+function drawOrbit(t) {
+  const appear = ease(5.3, 7, t);
+  if (!appear) return;
+  // Offset the two trails in depth so their near arcs sweep past the gift.
+  for (let k = 0; k < 2; k++) {
+    const head = 1.25 * t + k * Math.PI;
+    for (let i = 68; i >= 0; i--) {
+      const angle = head - i * .021;
+      const radius = orbitRadius(angle, t);
+      const depth = sin(angle);
+      const x = radius * cos(angle);
+      const y = orbitHeight(angle, t) + radius * .125 * depth;
+      const alpha = appear * (.68 + .32 * depth) * (1 - i / 69) ** 2;
+      shine(x, y, 6, .38 * alpha);
+      if (i === 0) {
+        shine(x, y, 22, .9 * alpha);
+        shine(x, y, 10 + 3 * sin(t * 6), alpha, glint);
+      } else if (i % 4 === 0) {
+        shine(x, y + 4 * sin(i * 7 + 3 * t), 3, alpha, glint);
+      }
+    }
   }
 }
 
@@ -1274,6 +1331,7 @@ function animate(now) {
   drawFlight(elapsed);
   drawTree(t);
   drawRibbon(t);
+  drawOrbit(t);
   drawHeart(t);
   gift(t);
   drawFireworks(t);
